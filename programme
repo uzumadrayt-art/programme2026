@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Muscu">
+<meta name="theme-color" content="#0f1115">
+<title>Carnet Muscu</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--txt:#e8eaf0;--mut:#8a91a0;--acc:#4f8cff;--ok:#2ecc71;--bad:#ff5c5c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 100px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.tabs,.seg{display:flex;gap:6px}
+.tabs button,.seg button{flex:1;padding:9px 4px;border:1px solid var(--line);background:var(--card);color:var(--mut);border-radius:10px;font-size:14px}
+.tabs button.on,.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{padding:10px 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px}
+.card h3{margin:0 0 2px;font-size:16px}
+.note{color:var(--mut);font-size:12px}
+.title{margin:12px 2px 8px;display:flex;flex-direction:column;gap:2px}
+.row{display:grid;grid-template-columns:16px 1fr 54px 44px 68px 38px;gap:5px;align-items:center;margin-top:5px}
+.row.h{color:var(--mut);font-size:11px;margin-top:6px}
+.prev{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.n{color:var(--mut);font-size:12px}
+input,select,textarea{width:100%;background:#0c0e12;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:8px 4px;font-size:16px;text-align:center;font-family:inherit}
+select{font-size:13px;padding:8px 0}
+textarea{text-align:left;padding:8px;font-size:13px}
+.l{text-align:left;padding:9px 10px;margin-top:6px}
+.mini{background:transparent;border:1px solid var(--line);color:var(--acc);border-radius:8px;padding:6px 10px;font-size:13px;margin-top:8px}
+.bad{color:var(--bad)!important}
+.big{display:block;width:100%;padding:12px;margin-top:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:15px}
+.big.acc{background:var(--acc);color:#fff;border-color:var(--acc)}
+.erow{display:flex;gap:6px;align-items:center;margin-top:6px}
+.erow input{width:60px}
+.erow .mini{margin-top:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.hh{cursor:pointer}
+.hx{margin-top:8px}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+#bar input{width:140px}
+#bar button{flex:1;border:0;border-radius:10px;background:var(--ok);color:#000;font-size:15px;font-weight:600}
+#toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);background:var(--ok);color:#000;padding:8px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none;font-weight:600}
+</style>
+</head>
+<body>
+<header><div class="tabs">
+<button data-t="s" onclick="tab='s';render()">Séance</button>
+<button data-t="h" onclick="tab='h';render()">Historique</button>
+<button data-t="r" onclick="tab='r';render()">Réglages</button>
+</div></header>
+<main></main>
+<div id="bar"><input type="date" id="date" onchange="setDate(this.value)"><button onclick="finish()">✓ Terminer la séance</button></div>
+<div id="toast"></div>
+<script>
+const DEF={
+A:{name:"Lundi · Haut Force + Bas 1",ex:[["DC incliné Smith",3],["Tractions strictes",3],["Chest press convergente",3],["Tirage horizontal large",3],["Extension poulie basse (longue portion)",3],["Curl marteau poulie",3],["Élévations latérales poulie",3],["Abdos",2],["Shrugs",2],["Hack squat",3],["Leg curl",2,"Pos 4 à droite, 4 devant, avant-dernier derrière"],["Leg extension",2,"Pos tout en haut à droite, 3 derrière"]]},
+B:{name:"Mercredi · Bras & Épaules",ex:[["Élévations latérales poulie",3],["Arrière d'épaule machine",3],["Extension poulie basse (longue portion)",3],["Extension poulie haute (portion externe)",3],["Curl unilatéral poulie bras arrière",3],["Curl marteau haltères",3],["Abdos",3],["Shrugs",3],["Hip thrust",3]]},
+C:{name:"Vendredi · Haut Volume + Bas 2",ex:[["DC incliné Smith",3],["Tirage horizontal large",3],["Chest press convergente",3],["Tractions strictes",3],["Superset · Curl unilatéral poulie bras arrière",3],["Superset · Extension poulie haute",3],["Superset · Arrière d'épaule machine",3]]}};
+const EFF=[["","—"],["F","Échec"],["-0.5","RPE-0,5"],["-1","RPE-1"],["-1.5","RPE-1,5"],["-2","RPE-2"],["-3","RPE-3"]];
+const $=s=>document.querySelector(s);
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-4);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+const fdate=s=>new Date(s+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert("Impossible d'enregistrer sur cet appareil.")}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const empty=()=>({kg:"",reps:"",eff:"",sec:""});
+const effLbl=v=>v==="F"?"échec":v?"RPE"+v.replace(".",","):"";
+function fmt(s){if(!s||(!s.kg&&!s.reps))return "—";let t=(s.kg||0)+"×"+(s.reps||0);const e=effLbl(s.eff);if(e)t+=" "+e;if(s.sec)t+=" "+s.sec+"s";return t}
+function defProg(){const p={};for(const k in DEF)p[k]={name:DEF[k].name,ex:DEF[k].ex.map(([n,s,note])=>({id:uid(),name:n,sets:s,note:note||""}))};return p}
+
+let prog=LS.get("wt_prog",null);if(!prog){prog=defProg();LS.set("wt_prog",prog)}
+let hist=LS.get("wt_hist",[]);
+let cur=Object.keys(prog)[0],tab="s",edit=false,hf="";
+const saveProg=()=>LS.set("wt_prog",prog);
+const dKey=k=>"wt_draft_"+k;
+
+function lastFor(k){return hist.filter(h=>h.s===k).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts)[0]}
+function prevOf(e,last){if(!last)return[];const f=last.ex.find(x=>x.id===e.id)||last.ex.find(x=>x.name===e.name);return f?f.sets:[]}
+function getDraft(k){
+ const d=LS.get(dKey(k),null)||{date:today(),ex:{}};const last=lastFor(k);
+ prog[k].ex.forEach(e=>{
+  if(!d.ex[e.id]){const p=prevOf(e,last);d.ex[e.id]=Array.from({length:e.sets},(_,i)=>({...empty(),...(p[i]||{})}))}
+  while(d.ex[e.id].length<e.sets)d.ex[e.id].push(empty());
+ });
+ LS.set(dKey(k),d);return d}
+function upd(id,i,f,v){const d=getDraft(cur);d.ex[id][i][f]=v;LS.set(dKey(cur),d)}
+function setDate(v){const d=getDraft(cur);d.date=v||today();LS.set(dKey(cur),d)}
+function addSet(id){const d=getDraft(cur);d.ex[id].push(empty());LS.set(dKey(cur),d);render()}
+function resetDraft(){if(!confirm("Effacer ta saisie et repartir des valeurs de la dernière séance ?"))return;LS.del(dKey(cur));render()}
+function finish(){
+ const d=getDraft(cur),p=prog[cur];
+ const ex=p.ex.map(e=>({id:e.id,name:e.name,sets:(d.ex[e.id]||[]).filter(s=>s.kg||s.reps)})).filter(e=>e.sets.length);
+ if(!ex.length){alert("Rien à sauvegarder.");return}
+ if(!confirm("Sauvegarder la séance du "+fdate(d.date)+" ?"))return;
+ hist.push({id:uid(),s:cur,name:p.name,date:d.date,ts:Date.now(),ex});LS.set("wt_hist",hist);
+ LS.del(dKey(cur));toast("Séance sauvegardée 💪");render();window.scrollTo(0,0)}
+
+function eSet(i,f,v){const e=prog[cur].ex[i];
+ if(f==="sets"){v=Math.max(1,Math.min(10,parseInt(v)||1));const d=LS.get(dKey(cur),null);if(d&&d.ex[e.id]&&d.ex[e.id].length>v){d.ex[e.id]=d.ex[e.id].slice(0,v);LS.set(dKey(cur),d)}}
+ e[f]=v;saveProg()}
+function mv(i,dir){const a=prog[cur].ex,j=i+dir;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];saveProg();render()}
+function rm(i){if(!confirm("Retirer cet exercice du programme ? L'historique est conservé."))return;prog[cur].ex.splice(i,1);saveProg();render()}
+function addEx(){prog[cur].ex.push({id:uid(),name:"Nouvel exercice",sets:3,note:""});saveProg();render()}
+
+function rSess(){
+ const p=prog[cur],last=lastFor(cur);
+ let h=`<div class="seg">${Object.keys(prog).map(k=>`<button class="${k===cur?"on":""}" onclick="cur='${k}';render()">Séance ${k}</button>`).join("")}</div>`;
+ if(edit){
+  h+=`<div class="card"><span class="note">Nom de la séance</span><input class="l" value="${esc(p.name)}" oninput="prog[cur].name=this.value;saveProg()"></div>`;
+  p.ex.forEach((e,i)=>{h+=`<div class="card"><input class="l" value="${esc(e.name)}" oninput="eSet(${i},'name',this.value)">
+   <div class="erow"><span class="note">Séries</span><input type="number" inputmode="numeric" value="${e.sets}" onchange="eSet(${i},'sets',this.value)">
+   <button class="mini" onclick="mv(${i},-1)">↑</button><button class="mini" onclick="mv(${i},1)">↓</button><button class="mini bad" onclick="rm(${i})">✕</button></div>
+   <input class="l" placeholder="Note (réglages machine…)" value="${esc(e.note)}" oninput="eSet(${i},'note',this.value)"></div>`});
+  return h+`<button class="big" onclick="addEx()">+ Ajouter un exercice</button><button class="big acc" onclick="edit=false;render()">Terminer la modification</button>`}
+ const d=getDraft(cur);
+ h+=`<div class="title"><b>${esc(p.name)}</b><span class="note">${last?"Dernière séance : "+fdate(last.date):"Première séance enregistrée"}</span></div>`;
+ p.ex.forEach(e=>{const prev=prevOf(e,last);
+  h+=`<div class="card"><h3>${esc(e.name)}</h3>${e.note?`<div class="note">${esc(e.note)}</div>`:""}
+  <div class="row h"><span>#</span><span>Précédent</span><span>kg</span><span>reps</span><span>effort</span><span>sec</span></div>`;
+  d.ex[e.id].forEach((s,i)=>{h+=`<div class="row"><span class="n">${i+1}</span><span class="prev">${esc(fmt(prev[i]))}</span>
+   <input inputmode="decimal" value="${esc(s.kg)}" oninput="upd('${e.id}',${i},'kg',this.value)">
+   <input inputmode="numeric" value="${esc(s.reps)}" oninput="upd('${e.id}',${i},'reps',this.value)">
+   <select onchange="upd('${e.id}',${i},'eff',this.value)">${EFF.map(([v,l])=>`<option value="${v}"${v===(s.eff||"")?" selected":""}>${l}</option>`).join("")}</select>
+   <input inputmode="numeric" value="${esc(s.sec)}" oninput="upd('${e.id}',${i},'sec',this.value)"></div>`});
+  h+=`<button class="mini" onclick="addSet('${e.id}')">+ série</button></div>`});
+ return h+`<div class="tools"><button class="mini" onclick="edit=true;render()">✏️ Modifier le programme</button><button class="mini" onclick="resetDraft()">↺ Repartir de la dernière séance</button></div>`}
+
+function rHist(){
+ if(!hist.length)return `<p class="note">Aucune séance sauvegardée pour l'instant.</p>`;
+ const names=[...new Set(hist.flatMap(h=>h.ex.map(e=>e.name)))].sort();
+ let h=`<select class="l" onchange="hf=this.value;render()"><option value="">Toutes les séances</option>${names.map(n=>`<option value="${esc(n)}"${n===hf?" selected":""}>${esc(n)}</option>`).join("")}</select><div style="height:10px"></div>`;
+ const list=[...hist].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+ if(hf){list.forEach(x=>{const e=x.ex.find(e=>e.name===hf);if(e)h+=`<div class="card"><b>${fdate(x.date)}</b> <span class="note">· Séance ${x.s}</span>${e.sets.map((s,i)=>`<div>${i+1}. ${esc(fmt(s))}</div>`).join("")}</div>`});return h}
+ list.forEach(x=>{h+=`<div class="card"><div class="hh" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><b>${fdate(x.date)}</b> · Séance ${x.s}<div class="note">${esc(x.name)} — touche pour voir</div></div>
+  <div hidden>${x.ex.map(e=>`<div class="hx"><b>${esc(e.name)}</b>${e.sets.map((s,i)=>`<div class="note">${i+1}. ${esc(fmt(s))}</div>`).join("")}</div>`).join("")}
+  <button class="mini bad" onclick="delH('${x.id}')">Supprimer cette séance</button></div></div>`});
+ return h}
+function delH(id){if(!confirm("Supprimer définitivement cette séance ?"))return;hist=hist.filter(h=>h.id!==id);LS.set("wt_hist",hist);render()}
+
+const dump=()=>JSON.stringify({v:1,prog,hist});
+function rSet(){return `<div class="card"><h3>Sauvegarde</h3><p class="note">Tes données sont stockées sur ce téléphone. Fais une sauvegarde de temps en temps et garde-la dans tes notes ou tes fichiers.</p>
+<button class="big" onclick="exp()">Copier la sauvegarde</button><button class="big" onclick="dl()">Télécharger la sauvegarde</button></div>
+<div class="card"><h3>Restaurer</h3><textarea id="imp" rows="4" placeholder="Colle ici une sauvegarde"></textarea><button class="big" onclick="imp()">Restaurer</button></div>
+<div class="card"><h3>Programme</h3><button class="big bad" onclick="resetProg()">Remettre le programme d'origine</button><p class="note">L'historique n'est pas touché.</p></div>`}
+function exp(){const t=dump();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast("Sauvegarde copiée")).catch(()=>prompt("Copie ce texte :",t))}
+function dl(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([dump()],{type:"application/json"}));a.download="carnet-muscu-"+today()+".json";document.body.appendChild(a);a.click();a.remove()}
+function imp(){try{const o=JSON.parse($("#imp").value);if(!o.prog||!Array.isArray(o.hist))throw 0;
+ if(!confirm("Remplacer toutes les données actuelles par cette sauvegarde ?"))return;
+ prog=o.prog;hist=o.hist;saveProg();LS.set("wt_hist",hist);cur=Object.keys(prog)[0];toast("Données restaurées");render()}catch(e){alert("Sauvegarde invalide.")}}
+function resetProg(){if(!confirm("Remettre le programme d'origine ?"))return;Object.keys(prog).forEach(k=>LS.del(dKey(k)));prog=defProg();saveProg();cur=Object.keys(prog)[0];render()}
+
+function toast(t){const e=$("#toast");e.textContent=t;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,1600)}
+function render(){
+ document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
+ $("main").innerHTML=tab==="s"?rSess():tab==="h"?rHist():rSet();
+ const show=tab==="s"&&!edit;$("#bar").style.display=show?"flex":"none";
+ if(show)$("#date").value=getDraft(cur).date}
+render();
+</script>
+</body>
+</html>
